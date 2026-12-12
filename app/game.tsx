@@ -77,10 +77,11 @@ const TUTORIAL_STEPS = [
 export function GameScreen({ career }: { career?: CareerGame } = {}) {
   const theme = useTableTheme();
   const { height, fontScale } = useWindowDimensions();
+  const accessibleLayout = fontScale >= 1.3;
   const insets = useSafeAreaInsets();
   const [boardHeight, setBoardHeight] = useState<number | null>(null);
   // Compact the table according to its actual space after safe areas, hand and actions.
-  const compact = (boardHeight ?? height - insets.top - insets.bottom - 300) < 480 && fontScale < 1.3;
+  const compact = (boardHeight ?? height - insets.top - insets.bottom - 300) < 480;
   const menuButton = useRef<React.ComponentRef<typeof View>>(null);
   const menuHeading = useRef<React.ComponentRef<typeof Text>>(null);
   const rulesHeading = useRef<React.ComponentRef<typeof Text>>(null);
@@ -433,6 +434,15 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
       </View>
 
       {!showGameOver && !!(resultError || career?.error) && <View style={{ padding: 12 }}><Text style={{ color: "#FFBFAC" }}>{resultError || career?.error}</Text>{!!resultError && <Pressable accessibilityRole="button" onPress={() => setResultAttempt(n => n + 1)} style={{ padding: 14 }}><Text style={{ color: "#EFC778" }}>Retry saving result</Text></Pressable>}</View>}
+      {accessibleLayout && gameState.phase !== "choose_palace" && <View testID="essential-game-status" style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
+        <View accessible accessibilityLabel={pileTop ? `Top of pile: ${pileTop.rank} of ${pileTop.suit}` : "Pile is empty"}>
+          {pileTop ? <PlayingCard card={pileTop} small /> : <EmptyCardSlot small />}
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+          <Text accessibilityLiveRegion="polite" style={{ fontFamily: "Inter_700Bold", fontSize: 17, color: "#FFF6E5" }}>{turn.heading}</Text>
+          <Text style={{ fontSize: 12, color: "#B9CEC1" }}>Deck {gameState.deck.length} · Pile {pileCount}{gameState.lastBurned ? " · Burned" : ""}</Text>
+        </View>
+      </View>}
       <ScrollView testID="board-scroll" bounces={false}
         onLayout={event => setBoardHeight(event.nativeEvent.layout.height)}
         contentContainerStyle={[styles.gameArea, { flexGrow: 1 }]}
@@ -495,7 +505,7 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
           </>}
         </View>
 
-        <View style={[styles.centerArea, { paddingVertical: compact ? 6 : 12 }]}>
+        {!accessibleLayout || gameState.phase === "choose_palace" ? <View style={[styles.centerArea, { paddingVertical: compact ? 6 : 12 }]}>
           <View accessibilityLiveRegion="polite" style={{ alignItems: "center", paddingHorizontal: 8 }}>
             <Text style={{ fontFamily: "Inter_700Bold", fontSize: 17, color: "#FFF6E5" }}>{gameState.lastBurned ? `${turn.heading} · Pile burned` : turn.heading}</Text>
           </View>
@@ -539,7 +549,7 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
 
           </>}
 
-        </View>
+        </View> : null}
 
         <View style={styles.playerSection}>
           <View style={styles.playerHeader}>
