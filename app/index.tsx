@@ -35,7 +35,7 @@ export default function HomeScreen() {
   }]}>
     <StatusBar barStyle="light-content" />
     <View style={s.header}>
-      <View><Text accessibilityRole="header" style={s.logo}>PALACE</Text><Text style={s.tagline}>Your next great hand.</Text></View>
+      <View style={s.brand}><Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={s.logo}>PALACE</Text><Text style={s.tagline}>Your next great hand.</Text></View>
       <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={() => router.push("/settings")} style={s.icon}><Ionicons name="settings-outline" size={24} color={palette.gold} /></Pressable>
     </View>
     <ScrollView contentContainerStyle={[s.content, {
@@ -84,6 +84,10 @@ const s = StyleSheet.create({
     justifyContent: "space-between",
     gap: 12
   },
+  brand: {
+    flex: 1,
+    minWidth: 0
+  },
   logo: {
     fontFamily: "Inter_700Bold",
     fontSize: 29,
@@ -97,6 +101,7 @@ const s = StyleSheet.create({
     marginTop: 3
   },
   icon: {
+    flexShrink: 0,
     minWidth: 44,
     minHeight: 44,
     alignItems: "center",
