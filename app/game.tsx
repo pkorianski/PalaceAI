@@ -478,7 +478,7 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
         onLayout={event => setBoardHeight(event.nativeEvent.layout.height)}
         contentContainerStyle={[styles.gameArea, { flexGrow: 1 }]}
         style={{ flex: 1, minHeight: 0 }}>
-        {showSetupGuide ? (
+        {showSetupGuide ? <>
           <View style={{ flexGrow: 1, justifyContent: "center" }}>
             <View testID="game-guide" style={styles.setupGuide}>
               <View style={styles.guideHeader}>
@@ -492,7 +492,13 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
               </Text>
             </View>
           </View>
-        ) : <>
+          {!!playerTitle && !accessibleLayout && (
+            <View style={styles.playerHeader}>
+              <Text style={styles.playerName}>You</Text>
+              <Text style={styles.equippedTitle}>{playerTitle}</Text>
+            </View>
+          )}
+        </> : <>
         <View style={[styles.opponentPanel, compact && { paddingVertical: 6, gap: 4 }]}>
           <View style={styles.playerHeader}>
             {career && <RivalPortrait rival={career.rival} size={30} />}
@@ -596,7 +602,7 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
         {!(accessibleLayout && gameState.phase === "choose_palace") && <View style={styles.playerSection}>
           <View style={styles.playerHeader}>
             <View style={[styles.turnIndicator, isHumanTurn && styles.turnIndicatorActive]} />
-            <View style={{ flex: 1, gap: 2 }}><Text style={styles.playerName}>You</Text>{!!playerTitle && !shortTable && <Text style={{ color: "#C5D7CB", fontSize: 12 }}>{playerTitle}</Text>}</View>
+            <View style={{ flex: 1, gap: 2 }}><Text style={styles.playerName}>You</Text>{!!playerTitle && (!shortTable || gameState.phase === "choose_palace") && <Text style={styles.equippedTitle}>{playerTitle}</Text>}</View>
             <Text style={styles.handCount}>{human.hand.length} in hand</Text>
           </View>
           {gameState.phase !== "choose_palace" && humanPhase !== "facedown" && <View testID="reserve-palace" style={styles.palaceRowLabeled}>
@@ -1004,6 +1010,7 @@ const styles = StyleSheet.create({
       },
     }),
   },
+  equippedTitle: { color: "#C5D7CB", fontSize: 12 },
   playerName: {
     fontSize: 15,
     fontFamily: "Inter_600SemiBold",
