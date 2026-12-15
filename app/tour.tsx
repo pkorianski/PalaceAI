@@ -572,7 +572,7 @@ export default function TourScreen() {
         onRequestClose={() => setSelected(null)}
       >
         <View style={s.modalVeil}>
-          <ScrollView contentContainerStyle={s.modalScroll}>
+          <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={s.modalScroll}>
             <Arrival style={{ width: "100%", maxWidth: 440 }}>
               {selected && (
                 <View
@@ -649,6 +649,11 @@ export default function TourScreen() {
                       : `${TIERS[tier].format}. ${tier === 0 ? "Beat this rival to claim your first title." : `First to ${TIERS[tier].target} wins. Your rival makes sharper endgame decisions.`}`}
                   </Text>
                   {!!error && <Text style={ui.error}>{error}</Text>}
+                </View>
+              )}
+            </Arrival>
+          </ScrollView>
+          {selected && <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, gap: 10, backgroundColor: palette.bg, borderTopWidth: 1, borderTopColor: "#365044" }}>
                   {mode === "tour" &&
                   !tierUnlocked(career, selected.id, tier) ? (
                     <Text style={ui.error}>
@@ -676,10 +681,7 @@ export default function TourScreen() {
                     onPress={() => setSelected(null)}
                     icon="arrow-back"
                   />
-                </View>
-              )}
-            </Arrival>
-          </ScrollView>
+          </View>}
         </View>
       </Modal>
       <Modal
