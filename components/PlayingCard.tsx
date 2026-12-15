@@ -154,7 +154,7 @@ export function PlayingCard({
         </View>
       </View>
 
-      {playable && !selected && <View pointerEvents="none" style={{
+      {selected && <View pointerEvents="none" style={{
       position: "absolute",
       right: 3,
       top: 3,
