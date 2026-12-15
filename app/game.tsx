@@ -33,7 +33,7 @@ import {
   type GameState,
   type Card,
 } from "@/lib/palace-engine";
-import { presentTurn } from "@/lib/game-presentation";
+import { pileChange, presentTurn } from "@/lib/game-presentation";
 import { PlayingCard, EmptyCardSlot } from "@/components/PlayingCard";
 import type { GameResult } from "@/lib/stats";
 import { careerId } from "@/lib/tour/storage";
@@ -53,35 +53,71 @@ import { RulesContent } from "@/components/rules/RulesContent";
 import { getRivalMove } from "@/lib/tour/ai";
 import { useTableTheme } from "@/components/tour/ThemeProvider";
 
-const TUTORIAL_STEPS = [
-  {
-    step: "1 of 2",
-    icon: "hand-left-outline" as const,
-    title: "Choose Your Palace",
-    body: "Tap 3 cards from your hand below. Pick your strongest — they become your face-up backup cards.",
-  },
-  {
-    step: "2 of 2",
-    icon: "checkmark-circle-outline" as const,
-    title: "Lock Them In",
-    body: "Great picks! Now tap 'Confirm Palace' to place your 3 cards face-up on the board.",
-  },
-  {
-    step: "3 of 3",
-    icon: "play-circle-outline" as const,
-    title: "Your Turn!",
-    body: "Tap a card in your hand to select it, then tap Play. You must match or beat the top card on the pile.",
-  },
-];
+function PileMotion({ move, disabled, small, children }: {
+  move: ReturnType<typeof pileChange>;
+  disabled: boolean;
+  small: boolean;
+  children: React.ReactNode;
+}) {
+  const progress = useRef(new Animated.Value(1)).current;
+  const previous = useRef(move);
+  React.useLayoutEffect(() => {
+    const changed = previous.current !== move;
+    previous.current = move;
+    if (disabled || !move || !changed) {
+      progress.setValue(1);
+      return;
+    }
+    progress.setValue(0);
+    const animation = Animated.timing(progress, {
+      toValue: 1, duration: move.kind === "opponent" ? 230 : 380,
+      useNativeDriver: Platform.OS !== "web",
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [move, disabled, progress]);
+
+  const arriving = move?.kind === "opponent";
+  const burning = move?.kind === "burn";
+  const slide = move?.kind === "pickup" ? (move.human ? 24 : -24) : 0;
+  return (
+    <View pointerEvents="none">
+      <Animated.View style={arriving && !disabled ? {
+        opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }),
+        transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) }],
+      } : undefined}>
+        {children}
+      </Animated.View>
+      {!disabled && !arriving && move?.card && (
+        <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+          style={[StyleSheet.absoluteFill, {
+            opacity: progress.interpolate({ inputRange: [0, 0.3, 1], outputRange: [1, 0.95, 0] }),
+            transform: [
+              { translateY: Animated.multiply(progress, slide) },
+              { scale: progress.interpolate({ inputRange: [0, 0.3, 1], outputRange: burning ? [1, 1.06, 0.55] : [1, 0.95, 0.76] }) },
+            ],
+          }]}>
+          <PlayingCard card={move.card} small={small} />
+          {burning && <View style={[StyleSheet.absoluteFill, { borderWidth: 3, borderRadius: 8, borderColor: "#FFCF58", backgroundColor: "rgba(255,183,48,0.42)" }]} />}
+        </Animated.View>
+      )}
+    </View>
+  );
+}
 
 export function GameScreen({ career }: { career?: CareerGame } = {}) {
   const theme = useTableTheme();
   const { height, fontScale } = useWindowDimensions();
   const accessibleLayout = fontScale >= 1.3;
   const insets = useSafeAreaInsets();
+  const [stripWidth, setStripWidth] = useState(0);
+  const [cardsWidth, setCardsWidth] = useState(0);
+  const handOverflows = stripWidth > 0 && cardsWidth > stripWidth + 1;
   const [boardHeight, setBoardHeight] = useState<number | null>(null);
   // Compact the table according to its actual space after safe areas, hand and actions.
-  const compact = (boardHeight ?? height - insets.top - insets.bottom - 300) < 480;
+  const tableHeight = boardHeight ?? height - insets.top - insets.bottom - 300;
+  const compact = tableHeight < 480;
+  const shortTable = tableHeight < 440;
   const menuButton = useRef<React.ComponentRef<typeof View>>(null);
   const menuHeading = useRef<React.ComponentRef<typeof Text>>(null);
   const rulesHeading = useRef<React.ComponentRef<typeof Text>>(null);
@@ -123,7 +159,6 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
     dailyChallengeCompleted: boolean;
   } | null>(null);
   const [showTutorial, setShowTutorial] = useState(false);
-  const [tutorialStep, setTutorialStep] = useState(0);
   const activeCardsOpacity = useRef(new Animated.Value(1)).current;
   const humanTurnsRef = useRef(career?.series.metrics?.turns || 0);
   const humanPickupsRef = useRef(career?.series.metrics?.pickups || 0);
@@ -135,24 +170,13 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
   const isHumanTurn = currentPlayer.isHuman && gameState.phase === "playing";
   const humanPhase = getPlayerPhase(human);
 
-  const isTutStep0Visible =
-    showTutorial && tutorialStep === 0 &&
-    setupSelected.length < 3 &&
-    gameState.phase === "choose_palace" &&
-    gameState.currentPlayerIndex === 0;
-
-  const isTutStep1Visible =
-    showTutorial && tutorialStep === 1 &&
-    setupSelected.length === 3 &&
-    gameState.phase === "choose_palace" &&
-    gameState.currentPlayerIndex === 0;
-
-  const isTutStep2Visible = showTutorial && tutorialStep === 2 && isHumanTurn;
-
-  const anyTutVisible = isTutStep0Visible || isTutStep1Visible;
+  const showSetupGuide = showTutorial && gameState.phase === "choose_palace" && gameState.currentPlayerIndex === 0;
   useEffect(() => {
-    if (isTutStep2Visible) { setShowTutorial(false); void markTutorialSeen(); }
-  }, [isTutStep2Visible]);
+    if (showTutorial && isHumanTurn) {
+      setShowTutorial(false);
+      void markTutorialSeen();
+    }
+  }, [showTutorial, isHumanTurn]);
   const paused = !foreground || showMenuSheet || showRulesOverlay || showLeaveModal;
   useEffect(() => {
     const subscription = AppState.addEventListener("change", state => setForeground(state === "active"));
@@ -186,20 +210,6 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
       }
     });
   }, []);
-
-  // Tutorial: auto-advance step 0 → 1 when 3 palace cards are selected
-  useEffect(() => {
-    if (showTutorial && tutorialStep === 0 && setupSelected.length === 3) {
-      setTutorialStep(1);
-    }
-  }, [showTutorial, tutorialStep, setupSelected.length]);
-
-  // Tutorial: advance to step 2 when playing phase starts and it's human's turn
-  useEffect(() => {
-    if (showTutorial && tutorialStep <= 1 && gameState.phase === "playing" && isHumanTurn) {
-      setTutorialStep(2);
-    }
-  }, [showTutorial, tutorialStep, gameState.phase, isHumanTurn]);
 
   useEffect(() => {
     if (gameState.phase !== "game_over" || resultRecorded.current) return;
@@ -352,7 +362,6 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
     setSetupSelected([]);
     setGameOverData(null);
     setShowTutorial(false);
-    setTutorialStep(0);
     humanTurnsRef.current = 0;
     humanPickupsRef.current = 0;
     burnsRef.current = 0;
@@ -395,7 +404,16 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
     setShowLeaveModal(false);
   }, []);
 
+  const [lastTurn, setLastTurn] = useState<{
+    state: GameState;
+    change: ReturnType<typeof pileChange>;
+  }>({ state: gameState, change: null });
+  if (lastTurn.state !== gameState) {
+    setLastTurn({ state: gameState, change: pileChange(lastTurn.state, gameState) });
+  }
+  const move = lastTurn.change;
   const turn = presentTurn(gameState, selectedPlayCards);
+  if (move?.kind === "pickup") turn.heading = `${move.label} · ${turn.heading}`;
   const canPlay = turn.canPlay;
   useEffect(() => {
     if (Platform.OS === "web" || paused) return;
@@ -411,6 +429,19 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
 
   const pileTop = gameState.pile.length > 0 ? gameState.pile[gameState.pile.length - 1] : null;
   const pileCount = gameState.pile.length;
+  const smallPile = compact || accessibleLayout;
+  const pile = (
+    <PileMotion move={move} disabled={paused || reducedMotion} small={smallPile}>
+      {pileTop ? (
+        <View>
+          {!smallPile && pileCount > 1 && <View style={styles.pileStack2} />}
+          {!smallPile && pileCount > 2 && <View style={styles.pileStack3} />}
+          <PlayingCard card={pileTop} small={smallPile} />
+        </View>
+      ) : <EmptyCardSlot small={smallPile} />}
+    </PileMotion>
+  );
+
 
   return (
     <View testID="game-table" style={[styles.container, {
@@ -436,17 +467,38 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
       {!showGameOver && !!(resultError || career?.error) && <View style={{ padding: 12 }}><Text style={{ color: "#FFBFAC" }}>{resultError || career?.error}</Text>{!!resultError && <Pressable accessibilityRole="button" onPress={() => setResultAttempt(n => n + 1)} style={{ padding: 14 }}><Text style={{ color: "#EFC778" }}>Retry saving result</Text></Pressable>}</View>}
       {accessibleLayout && gameState.phase !== "choose_palace" && <View testID="essential-game-status" style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
         <View accessible accessibilityLabel={pileTop ? `Top of pile: ${pileTop.rank} of ${pileTop.suit}` : "Pile is empty"}>
-          {pileTop ? <PlayingCard card={pileTop} small /> : <EmptyCardSlot small />}
+          {pile}
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
           <Text accessibilityLiveRegion="polite" style={{ fontFamily: "Inter_700Bold", fontSize: 17, color: "#FFF6E5" }}>{turn.heading}</Text>
-          <Text style={{ fontSize: 12, color: "#B9CEC1" }}>Deck {gameState.deck.length} · Pile {pileCount}{gameState.lastBurned ? " · Burned" : ""}</Text>
+          <Text style={{ fontSize: 12, color: "#B9CEC1" }}>Deck {gameState.deck.length} · Pile {pileCount}</Text>
         </View>
       </View>}
       <ScrollView testID="board-scroll" bounces={false}
         onLayout={event => setBoardHeight(event.nativeEvent.layout.height)}
         contentContainerStyle={[styles.gameArea, { flexGrow: 1 }]}
         style={{ flex: 1, minHeight: 0 }}>
+        {showSetupGuide ? <>
+          <View style={{ flexGrow: 1, justifyContent: "center" }}>
+            <View testID="game-guide" style={styles.setupGuide}>
+              <View style={styles.guideHeader}>
+                <Text style={styles.guideTitle}>{setupSelected.length === 3 ? "All set?" : "Pick 3 cards"}</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Skip guide" onPress={() => { setShowTutorial(false); void markTutorialSeen(); }} style={styles.skipGuide}>
+                  <Text style={{ color: "#EFC778" }}>Skip</Text>
+                </Pressable>
+              </View>
+              <Text accessibilityLiveRegion="polite" style={styles.guideBody}>
+                {setupSelected.length === 3 ? "Confirm below or tap a pick to change it." : "Save strong cards for face-up play."}
+              </Text>
+            </View>
+          </View>
+          {!!playerTitle && !accessibleLayout && (
+            <View style={styles.playerHeader}>
+              <Text style={styles.playerName}>You</Text>
+              <Text style={styles.equippedTitle}>{playerTitle}</Text>
+            </View>
+          )}
+        </> : <>
         <View style={[styles.opponentPanel, compact && { paddingVertical: 6, gap: 4 }]}>
           <View style={styles.playerHeader}>
             {career && <RivalPortrait rival={career.rival} size={30} />}
@@ -458,7 +510,7 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
             <Text style={styles.handCount}>{ai.hand.length} in hand</Text>
           </View>
 
-          {career && <Text style={{ color: "#A4B9AA", fontSize: 12 }}>{STYLE_LABELS[career.rival.style]}</Text>}
+          {career && !shortTable && <Text style={{ color: "#A4B9AA", fontSize: 12 }}>{STYLE_LABELS[career.rival.style]}</Text>}
           {!compact && gameState.phase !== "choose_palace" && <View style={styles.aiFanRow}>
             {ai.hand.length === 0 ? (
               <Text style={styles.aiEmptyHand}>No cards in hand</Text>
@@ -505,9 +557,17 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
           </>}
         </View>
 
-        {!accessibleLayout || gameState.phase === "choose_palace" ? <View style={[styles.centerArea, { paddingVertical: compact ? 6 : 12 }]}>
+        {shortTable && !accessibleLayout && gameState.phase !== "choose_palace" ? (
+          <View style={styles.shortPile}>
+            {pile}
+            <View style={{ gap: 4, flexShrink: 1 }}>
+              <Text accessibilityLiveRegion="polite" style={styles.turnTitle}>{turn.heading}</Text>
+              <Text style={styles.tableCounts}>Deck {gameState.deck.length} · Pile {pileCount} · Burned {gameState.burnPile.length}</Text>
+            </View>
+          </View>
+        ) : !accessibleLayout ? <View style={[styles.centerArea, { paddingVertical: compact ? 6 : 12 }]}>
           <View accessibilityLiveRegion="polite" style={{ alignItems: "center", paddingHorizontal: 8 }}>
-            <Text style={{ fontFamily: "Inter_700Bold", fontSize: 17, color: "#FFF6E5" }}>{gameState.lastBurned ? `${turn.heading} · Pile burned` : turn.heading}</Text>
+            <Text style={{ fontFamily: "Inter_700Bold", fontSize: 17, color: "#FFF6E5" }}>{turn.heading}</Text>
           </View>
 
           {gameState.phase !== "choose_palace" && <>
@@ -524,19 +584,7 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
 
             <View style={styles.pileArea}>
               <Text style={styles.pileLabel}>PILE</Text>
-              {pileTop ? (
-                <View>
-                  {!compact && pileCount > 1 && (
-                    <View style={styles.pileStack2} />
-                  )}
-                  {!compact && pileCount > 2 && (
-                    <View style={styles.pileStack3} />
-                  )}
-                  <PlayingCard card={pileTop} small={compact} />
-                </View>
-              ) : (
-                <EmptyCardSlot small={compact} />
-              )}
+              {pile}
               <Text style={styles.pileCount}>{pileCount > 0 ? pileCount : ""}</Text>
             </View>
 
@@ -551,10 +599,10 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
 
         </View> : null}
 
-        <View style={styles.playerSection}>
+        {!(accessibleLayout && gameState.phase === "choose_palace") && <View style={styles.playerSection}>
           <View style={styles.playerHeader}>
             <View style={[styles.turnIndicator, isHumanTurn && styles.turnIndicatorActive]} />
-            <View style={{ flex: 1, gap: 2 }}><Text style={styles.playerName}>You</Text>{!!playerTitle && <Text style={{ color: "#C5D7CB", fontSize: 12 }}>{playerTitle}</Text>}</View>
+            <View style={{ flex: 1, gap: 2 }}><Text style={styles.playerName}>You</Text>{!!playerTitle && (!shortTable || gameState.phase === "choose_palace") && <Text style={styles.equippedTitle}>{playerTitle}</Text>}</View>
             <Text style={styles.handCount}>{human.hand.length} in hand</Text>
           </View>
           {gameState.phase !== "choose_palace" && humanPhase !== "facedown" && <View testID="reserve-palace" style={styles.palaceRowLabeled}>
@@ -574,22 +622,17 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
               <Text style={styles.palaceGroupLabel}>FACE UP</Text>
             </View></>}
           </View>}
-        </View>
-
-        {anyTutVisible && <View testID="game-guide" style={{ backgroundColor: "#213E31", borderRadius: 14, padding: 12, gap: 6, borderWidth: 1, borderColor: "#6A693B" }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Text style={{ flex: 1, fontFamily: "Inter_600SemiBold", fontSize: 15, color: "#FFF6E5" }}>{TUTORIAL_STEPS[tutorialStep].title}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Skip guide" onPress={() => { setShowTutorial(false); void markTutorialSeen(); }} style={{ minWidth: 44, minHeight: 44, justifyContent: "center", alignItems: "center" }}><Text style={{ color: "#EFC778" }}>Skip</Text></Pressable>
-          </View>
-          <Text style={{ fontSize: 13, lineHeight: 19, color: "#CBD8CE" }}>{TUTORIAL_STEPS[tutorialStep].body}</Text>
-
         </View>}
+        </>}
       </ScrollView>
       {/* Keep the complete active card row above the actions, independent of table scrolling. */}
         {gameState.phase === "choose_palace" && gameState.currentPlayerIndex === 0 ? (
           <View testID="setup-cards" style={styles.handArea}>
-            <Text style={styles.handLabel}>YOUR HAND — choose 3 for your palace</Text>
-            <ScrollView testID="hand-strip" horizontal style={styles.handStrip} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.handScrollContent}>
+            <Text style={styles.handLabel}>{showSetupGuide ? "Your hand" : "Choose 3 for your palace"}{handOverflows && !accessibleLayout ? " · Swipe ↔" : ""}</Text>
+            <ScrollView testID="hand-strip" horizontal style={styles.handStrip} showsHorizontalScrollIndicator
+                  onLayout={event => setStripWidth(event.nativeEvent.layout.width)}
+                  onContentSizeChange={width => setCardsWidth(width)}
+                  contentContainerStyle={styles.handScrollContent}>
               {human.hand.map((card) => (
                 <PlayingCard
                   key={card.id}
@@ -605,11 +648,14 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
         ) : (
             <Animated.View testID="active-cards" style={[styles.handArea, { opacity: activeCardsOpacity }]}>
               <Text style={styles.handLabel}>
-                {humanPhase === "hand" ? "YOUR HAND" : humanPhase === "faceup" ? "FACE-UP PALACE" : "FACE-DOWN PALACE"}
+                {humanPhase === "hand" ? (handOverflows ? `HAND · ${human.hand.length} · SWIPE ↔` : "YOUR HAND") : humanPhase === "faceup" ? "FACE-UP PALACE" : "FACE-DOWN PALACE"}
               </Text>
               {humanPhase !== "facedown" && <Text accessibilityLiveRegion="polite" style={styles.activeHint}>{turn.hint}</Text>}
               {humanPhase === "hand" ? (
-                <ScrollView testID="hand-strip" horizontal style={styles.handStrip} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.handScrollContent}>
+                <ScrollView testID="hand-strip" horizontal style={styles.handStrip} showsHorizontalScrollIndicator
+                  onLayout={event => setStripWidth(event.nativeEvent.layout.width)}
+                  onContentSizeChange={width => setCardsWidth(width)}
+                  contentContainerStyle={styles.handScrollContent}>
                   {human.hand.map((card) => (
                     <PlayingCard
                       key={card.id}
@@ -922,6 +968,17 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     textTransform: "uppercase",
   },
+  setupGuide: {
+    backgroundColor: "#213E31", borderRadius: 14, padding: 14, gap: 6,
+    borderWidth: 1, borderColor: "#6A693B",
+  },
+  guideHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+  guideTitle: { flex: 1, fontFamily: "Inter_600SemiBold", fontSize: 16, color: "#FFF6E5" },
+  guideBody: { fontSize: 14, lineHeight: 20, color: "#CBD8CE" },
+  skipGuide: { minWidth: 44, minHeight: 44, justifyContent: "center", alignItems: "center" },
+  shortPile: { flexGrow: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 16 },
+  turnTitle: { fontFamily: "Inter_700Bold", fontSize: 17, color: "#FFF6E5" },
+  tableCounts: { fontSize: 12, color: "#B9CEC1" },
   gameArea: {
     paddingHorizontal: 12,
     gap: 8,
@@ -953,6 +1010,7 @@ const styles = StyleSheet.create({
       },
     }),
   },
+  equippedTitle: { color: "#C5D7CB", fontSize: 12 },
   playerName: {
     fontSize: 15,
     fontFamily: "Inter_600SemiBold",
