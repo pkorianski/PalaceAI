@@ -9,6 +9,7 @@ import {
   StyleSheet,
   Modal,
   ActivityIndicator,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
@@ -51,6 +52,7 @@ import { RivalPortrait, VenueScene, TrophyArt } from "@/components/tour/Art";
 
 export default function TourScreen() {
   const insets = useSafeAreaInsets();
+  const largeText = useWindowDimensions().fontScale >= 1.3;
   const reducedMotion = useReducedMotion();
   const [career, setCareer] = useState(emptyCareer());
   const [loaded, setLoaded] = useState(false),
@@ -130,8 +132,8 @@ export default function TourScreen() {
     career.trophies[r.id] ? TIERS[career.trophies[r.id] - 1].name : "Unclaimed";
   return (
     <View style={[s.screen, { paddingTop: insets.top }]}>
-      <MenuHeader title="The Tour" eyebrow="PALACE • SOLO CAREER" trailing={
-        <View style={s.score}>
+      <MenuHeader title="The Tour" stackTrailing={largeText} eyebrow={largeText ? undefined : "PALACE • SOLO CAREER"} trailing={
+        <View style={[s.score, largeText && { marginLeft: 0 }]}>
           <Ionicons name="trophy" size={15} color={palette.gold} />
           <Text style={s.scoreText}>
             {count}
@@ -139,7 +141,7 @@ export default function TourScreen() {
           </Text>
         </View>
       } />
-      <View style={s.tabs}>
+      <ScrollView horizontal={largeText} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={[s.tabs, { flexGrow: 1 }]} showsHorizontalScrollIndicator={largeText}>
         {(["journey", "cabinet", "circuit"] as const).map((t) => (
           <Pressable
             key={t}
@@ -149,7 +151,7 @@ export default function TourScreen() {
               setTab(t);
               setError("");
             }}
-            style={[s.tab, tab === t && s.tabActive]}
+            style={[s.tab, largeText && { flex: 0, paddingHorizontal: 16 }, tab === t && s.tabActive]}
           >
             <Text style={[s.tabText, tab === t && { color: palette.gold }]}>
               {t === "journey"
@@ -160,7 +162,7 @@ export default function TourScreen() {
             </Text>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
       {!loaded ? (
         <View style={s.loading}>
           <ActivityIndicator color={palette.gold} />

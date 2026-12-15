@@ -5,10 +5,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { palette } from "@/components/tour/ui";
 
 /** Shared menu navigation. A direct entry without a previous screen returns Home. */
-export function MenuHeader({ title, eyebrow, trailing }: {
+export function MenuHeader({ title, eyebrow, trailing, stackTrailing = false }: {
   title: string;
   eyebrow?: string;
   trailing?: React.ReactNode;
+  stackTrailing?: boolean;
 }) {
   return <View testID="menu-header" style={s.header}>
     <Pressable testID="menu-back" accessibilityRole="button" accessibilityLabel="Back"
@@ -19,8 +20,9 @@ export function MenuHeader({ title, eyebrow, trailing }: {
     <View style={s.words}>
       {!!eyebrow && <Text style={s.eyebrow}>{eyebrow}</Text>}
       <Text accessibilityRole="header" style={s.title}>{title}</Text>
+      {stackTrailing && trailing}
     </View>
-    {trailing}
+    {!stackTrailing && trailing}
   </View>;
 }
 const s = StyleSheet.create({
