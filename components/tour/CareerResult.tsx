@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { RoundMastery } from "@/components/mastery/ui";
 import type { RoundProgress } from "@/lib/mastery/model";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { TIERS, venueFor, type Rival } from "@/lib/tour/content";
 import type { GameState } from "@/lib/palace-engine";
 import type { GameResult } from "@/lib/stats";
@@ -23,6 +23,7 @@ export interface CareerGame {
   onExit: () => void;
 }
 export function CareerResult({ career, mastery, settled = true, saveError = "", onRetry }: { career: CareerGame; mastery?: RoundProgress | null; settled?: boolean; saveError?: string; onRetry: () => void }) {
+  const { height } = useWindowDimensions();
   const [details, setDetails] = useState(false);
   const o = career.outcome,
     v = venueFor(career.rival),
@@ -43,7 +44,8 @@ export function CareerResult({ career, mastery, settled = true, saveError = "", 
   const earned = !!(settled && o?.complete && o.won && o.earned && o.mode === "tour");
   const themeEarned = earned && career.rival.champion && career.series.tier === 0;
   return (
-    <ScrollView
+    <View style={{ height: height * 0.78 }}>
+    <ScrollView style={{ flex: 1, minHeight: 0 }}
       contentContainerStyle={{ padding: 26, gap: 18, alignItems: "center" }}
     >
       <Arrival style={{ alignItems: "center", gap: 18, width: "100%" }}>
@@ -71,22 +73,6 @@ export function CareerResult({ career, mastery, settled = true, saveError = "", 
         </View>}
         {earned && !themeEarned && <Text style={[ui.subtitle, { textAlign: "center" }]}>A permanent place in your trophy collection.</Text>}
         {!!saveError ? <View accessibilityRole="alert" style={{ width: "100%", gap: 8 }}><Text style={ui.error}>{saveError}</Text><Action label="Retry saving result" onPress={onRetry} /></View> : !settled && <Text accessibilityLiveRegion="polite" style={ui.subtitle}>Saving your result…</Text>}
-        <View style={{ width: "100%", gap: 10 }}>
-          <Action
-            disabled={!o || !settled}
-            label={o?.complete ? "Back to the tour" : "Next round"}
-            onPress={o?.complete ? career.onExit : career.onContinue}
-          />
-          {!o?.complete && (
-            <Action
-              secondary
-              disabled={!settled}
-              label="Save and return to the map"
-              onPress={career.onExit}
-              icon="trophy-outline"
-            />
-          )}
-        </View>
         <RoundMastery compact progress={mastery ?? null} />
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: details }} onPress={() => setDetails(v => !v)} style={{ minHeight: 44, justifyContent: "center" }}><Text style={{ color: palette.gold }}>{details ? "Hide series details" : "Series details"}</Text></Pressable>
         {details && <>
@@ -123,5 +109,24 @@ export function CareerResult({ career, mastery, settled = true, saveError = "", 
 
       </Arrival>
     </ScrollView>
+    <View style={{ paddingHorizontal: 20, paddingVertical: 12, borderTopWidth: 1, borderTopColor: "#365044" }}>
+        <View style={{ width: "100%", gap: 10 }}>
+          <Action
+            disabled={!o || !settled}
+            label={o?.complete ? "Back to the tour" : "Next round"}
+            onPress={o?.complete ? career.onExit : career.onContinue}
+          />
+          {!o?.complete && (
+            <Action
+              secondary
+              disabled={!settled}
+              label="Save and return to the map"
+              onPress={career.onExit}
+              icon="trophy-outline"
+            />
+          )}
+        </View>
+    </View>
+    </View>
   );
 }
