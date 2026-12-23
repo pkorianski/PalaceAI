@@ -42,3 +42,10 @@ yarn-error.*
 
 # Unit coverage output
 coverage/
+
+# Analytics configuration and simulator session credentials
+.env*
+!.env.example
+
+# Generated verification bundles
+dist-*/

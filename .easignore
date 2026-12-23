@@ -51,3 +51,10 @@ shared/
 tests/
 docs/
 credentials.json
+
+# Analytics configuration and simulator session credentials
+.env*
+!.env.example
+
+# Generated verification bundles
+dist-*/

@@ -44,7 +44,7 @@ Cloud builds use the existing Expo account's quota and billing settings. Apple m
 
 ## Verified locally / in CI
 
-Run `npm run release:check`, web/iOS production exports, and the browser startup/Tour/settings smoke test. Browser offline checks cover already-loaded web routes, because web exports load route chunks on demand. The iOS export bundles these screens; a true offline cold launch remains a signed-device test. Native generation uses `npx expo prebuild --platform ios --no-install`; generated `ios/` remains ignored for managed Expo builds. Generated Info.plist has no sensitive `*UsageDescription` keys after unused location/image-picker modules are removed. The manifest declares no tracking/data collection, plus required API reasons from the included React Native, Expo and AsyncStorage privacy manifests. This is a source/generated-project inspection, not a signed-IPA privacy certification. Recheck the archive and Apple's processing report.
+Run `npm run release:check`, web/iOS production exports, and the browser startup/Tour/settings smoke test. Browser offline checks cover already-loaded web routes, because web exports load route chunks on demand. The iOS export bundles these screens; a true offline cold launch remains a signed-device test. Native generation uses `npx expo prebuild --platform ios --no-install`; generated `ios/` remains ignored for managed Expo builds. Generated Info.plist has no sensitive `*UsageDescription` keys after unused location/image-picker modules are removed. The manifest declares no cross-app tracking and declares optional device-identifier/product-interaction analytics, plus required API reasons from the included React Native, Expo and AsyncStorage privacy manifests. This is a source/generated-project inspection, not a signed-IPA privacy certification. Recheck the archive and Apple's processing report.
 
 Public URLs:
 
@@ -60,7 +60,7 @@ Policy source is `lib/release-content.ts`. Run `npm run website:build` after pol
 - Check the smallest supported iPhone, large text, VoiceOver card labels/order, device Reduce Motion, Settings preferences after relaunch, and Cancel on destructive reset.
 - In Settings, verify Privacy and Support links, email handoff and fallback address. Reset a disposable test profile, never your only useful save.
 - Check the actual native archive's privacy report and permission output. Resolve App Store Connect privacy warnings before external release.
-- Complete export compliance, current age/content questionnaire, review contact info and agreements in App Store Connect. Draft app privacy answer is no app data collected based on the current offline code/SDK audit; verify against the actual binary and current Apple definitions before attesting.
+- Complete export compliance, current age/content questionnaire, review contact info and agreements in App Store Connect. Analytics builds must disclose optional Identifiers / Device ID and Usage Data / Product Interaction for Analytics, linked via a random installation identifier and not used for tracking. Do not retain the old no-data-collected answer. Confirm against the actual archive and current Apple definitions before attesting. See GAMEPLAY_ANALYTICS.md.
 - Use real, current native screenshots from this release. Browser QA captures are development evidence, not App Store device screenshots. Do not claim accessibility features without testing them.
 
 ## Store release

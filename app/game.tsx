@@ -1,3 +1,4 @@
+import { trackGameplay } from "@/lib/analytics";
 import { STYLE_LABELS } from "@/lib/tour/content";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -136,6 +137,8 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const [quickRoundId, setQuickRoundId] = useState(careerId);
+  const analyticsRoundId = career?.series.roundId ?? quickRoundId;
+  const analyticsMode = career?.series.mode ?? "quick_play";
   const completedAt = useRef<string | null>(career?.series.metrics?.completedAt ?? null);
   const [masteryProgress, setMasteryProgress] = useState<RoundProgress | null>(null);
   const [playerTitle, setPlayerTitle] = useState("");
@@ -174,6 +177,7 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
   useEffect(() => {
     if (showTutorial && isHumanTurn) {
       setShowTutorial(false);
+      trackGameplay({ name: "guide_completed", guide: "palace_setup" }, analyticsRoundId);
       void markTutorialSeen();
     }
   }, [showTutorial, isHumanTurn]);
@@ -206,6 +210,7 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
   useEffect(() => {
     hasSeenTutorial().then((seen) => {
       if (!seen) {
+        trackGameplay({ name: "guide_started", guide: "palace_setup" }, analyticsRoundId);
         setShowTutorial(true);
       }
     });
@@ -230,6 +235,7 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
         const newAchievements = await checkAndUnlockAchievements(progress.state.stats, result);
         if (!alive.current) return;
         const justCompleted = (await updateDailyChallenge(result, career?.series.roundId ?? quickRoundId, completedAt.current)).justCompleted;
+        trackGameplay({ name: "game_finished", mode: analyticsMode, won: result.won, turns: result.turns, pickups: result.pickups, burns: result.burns }, analyticsRoundId);
         setGameOverData({ result, newAchievements, dailyChallengeCompleted: justCompleted });
         Haptics.notificationAsync(result.won ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error);
         setResultError(""); setShowGameOver(true);
@@ -289,6 +295,7 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
   const handleConfirmSetup = () => {
     if (setupSelected.length !== 3) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    trackGameplay({ name: "game_started", mode: analyticsMode, rival_id: career?.rival.id, tier: career?.series.tier }, analyticsRoundId);
     setGameState((s) => confirmPalaceSetup(s, 0, setupSelected));
     setSetupSelected([]);
   };
@@ -385,10 +392,11 @@ export function GameScreen({ career }: { career?: CareerGame } = {}) {
   }, [isGameActive]);
 
   const handleConfirmLeave = useCallback(() => {
+    if (gameState.phase !== "game_over") trackGameplay({ name: "game_left", mode: analyticsMode, resumable: !!career, phase: gameState.phase });
     setShowLeaveModal(false);
     if (career) career.onExit();
     else router.dismissTo("/");
-  }, [career]);
+  }, [career, analyticsMode, gameState.phase]);
 
   const handleQuitFromMenu = useCallback(() => {
     setShowMenuSheet(false);
