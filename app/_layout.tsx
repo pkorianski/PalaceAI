@@ -12,6 +12,8 @@ import React, { useCallback, useState } from "react";
 import { View } from "react-native";
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import { PreferencesProvider } from "@/components/settings/PreferencesProvider";
+import { AnalyticsLifecycle } from "@/components/settings/AnalyticsLifecycle";
+import { AnalyticsConsent } from "@/components/settings/AnalyticsConsent";
 import { useReducedMotion } from "@/components/tour/ui";
 import { StudioIntro } from "@/components/brand/StudioIntro";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -65,6 +67,8 @@ export default function RootLayout() {
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <QueryClientProvider client={queryClient}>
         <PreferencesProvider>
+        <AnalyticsLifecycle />
+        <AnalyticsConsent allowed={introComplete} />
         <GestureHandlerRootView
           style={{ flex: 1, backgroundColor: "#0d2b1a" }}
           onLayout={() => { void SplashScreen.hideAsync().catch(() => {}); }}

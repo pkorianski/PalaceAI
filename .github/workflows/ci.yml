@@ -29,6 +29,8 @@ jobs:
         run: npm run test:stability -- 3
       - name: Typecheck
         run: npm run typecheck
+      - name: Generate native iOS configuration
+        run: npx expo prebuild --platform ios --no-install
       - name: Release configuration
         run: node scripts/check-release.cjs
       - name: Check policy source matches public pages

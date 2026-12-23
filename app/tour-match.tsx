@@ -1,3 +1,4 @@
+import { trackGameplay } from "@/lib/analytics";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -86,8 +87,10 @@ export default function TourMatch() {
         fresh = !c.receipts.some((o) => o.roundId === roundId);
         return finishRound(c, roundId!, result.won).career;
       });
+      const outcome = c.receipts.find((o) => o.roundId === roundId);
+      if (fresh && outcome?.complete) trackGameplay({ name: "tour_series_finished", mode: outcome.mode, rival_id: outcome.rivalId, tier: outcome.tier, won: outcome.won }, roundId);
       if (mounted.current) {
-        setOutcome(c.receipts.find((o) => o.roundId === roundId)!);
+        setOutcome(outcome!);
         setError("");
       }
       return fresh;

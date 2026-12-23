@@ -8,7 +8,7 @@ const child = spawn.sync(process.execPath, ['-e', 'process.stdout.write(process.
 assert.equal(child.status, 0, child.stderr);
 assert.equal(child.stdout, 'quoted "value" with spaces');
 console.log('Cross-spawn preserves executable arguments.');
-// Keep react-native-svg's existing css-select API while updating its parser.
+// Verify the upgraded selector's default API and the actual rnsvg AST adapter.
 const svgRequire = createRequire(require.resolve('react-native-svg/package.json'));
 const selectRequire = createRequire(svgRequire.resolve('css-select'));
 const select = svgRequire('css-select').default;
@@ -25,6 +25,24 @@ assert.deepEqual(select('svg > g.table > rect.card[data-suit="hearts"]', [svg], 
 assert.deepEqual(select('rect.card:nth-child(2):not([data-suit="hearts"])', [svg], { xmlMode: true }), [second]);
 assert.deepEqual(select('rect[data-suit="diamonds"]', [svg], { xmlMode: true }), []);
 console.log('SVG selector default API, attributes, combinators and pseudo-classes passed.');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const ts = require('typescript');
+const svgSource = fs.readFileSync(path.join(path.dirname(require.resolve('react-native-svg/package.json')), 'src/css/css.tsx'), 'utf8');
+const adapterSource = svgSource.slice(svgSource.indexOf('function isTag('), svgSource.indexOf('type FlatPseudoSelector'));
+assert.ok(adapterSource.includes('const cssSelectOpts:'), 'Read the actual react-native-svg selector adapter');
+const compiledAdapter = ts.transpileModule(adapterSource + '\nmodule.exports = cssSelectOpts;', { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+const sandbox = { module: { exports: {} } };
+vm.runInNewContext(compiledAdapter, sandbox);
+const astFirst = { tag: 'rect', props: { class: 'card', 'data-suit': 'hearts' }, children: [] };
+const astSecond = { tag: 'rect', props: { class: 'card', 'data-suit': 'spades' }, children: [] };
+const astGroup = { tag: 'g', props: { class: 'table' }, children: [astFirst, astSecond] };
+const astSvg = { tag: 'svg', props: {}, children: [astGroup] };
+astFirst.parent = astSecond.parent = astGroup;
+astGroup.parent = astSvg;
+assert.deepEqual(select('g.table > rect.card[data-suit="hearts"]', [astSvg], sandbox.module.exports), [astFirst]);
+assert.deepEqual(select('rect:nth-child(2):not([data-suit="hearts"])', [astSvg], sandbox.module.exports), [astSecond]);
+console.log('Actual react-native-svg XML AST adapter passes upgraded selector queries.');
 const ngrokRequire = createRequire(require.resolve('@expo/ngrok'));
 const uuid = ngrokRequire('uuid');
 assert.equal(typeof require('@expo/ngrok').connect, 'function');
@@ -40,6 +58,34 @@ const exclude = new TestExclude({ cwd: root, include: ['app/**/*.tsx', 'componen
 assert.equal(exclude.shouldInstrument(path.join(root, 'lib/palace-engine.ts')), true);
 assert.equal(exclude.shouldInstrument(path.join(root, 'tests/tour.test.ts')), false);
 (async () => {
+  const os = require('node:os');
+  const xcodeRequire = createRequire(require.resolve('xcode'));
+  const plist = xcodeRequire('simple-plist');
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'palace-plist-check-'));
+  const info = {
+    CFBundleIdentifier: 'com.palace.cardgame',
+    CFBundleDisplayName: 'Palace & Kori <Games>',
+    ITSAppUsesNonExemptEncryption: false,
+    supported: ['portrait'],
+    nested: { enabled: true, count: 3 },
+    data: Buffer.from('owned fixture'),
+    date: new Date('2026-12-23T00:00:00.000Z'),
+  };
+  try {
+    const xmlPath = path.join(temp, 'Info.plist');
+    const checkValues = parsed => {
+      // plist 5 returns Uint8Array for XML <data>; verify bytes, not Buffer branding.
+      assert.ok(parsed.data instanceof Uint8Array);
+      assert.deepEqual({ ...parsed, data: Buffer.from(parsed.data) }, info);
+    };
+    plist.writeFileSync(xmlPath, info);
+    checkValues(plist.readFileSync(xmlPath));
+    checkValues(plist.parse(plist.stringify(info)));
+    const binaryPath = path.join(temp, 'Fixture.binary.plist');
+    plist.writeBinaryFileSync(binaryPath, info);
+    checkValues(plist.readFileSync(binaryPath));
+  } finally { fs.rmSync(temp, { recursive: true, force: true }); }
+  console.log('Xcode simple-plist consumer preserves XML/binary round-trips, dates, buffers, nested values and escaping.');
   const { minify } = require('terser');
   const minified = await minify('const visible = 1;', {
     sourceMap: {

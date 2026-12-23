@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { getGameplayAnalyticsId } from "@/lib/analytics";
 import { View, Text, Pressable, Switch, Modal, ScrollView, StyleSheet } from "react-native";
 import { router } from "expo-router";
 import Constants from "expo-constants";
@@ -16,6 +17,13 @@ function Row({ title, detail, icon, onPress, destructive = false }: { title: str
 }
 export default function SettingsScreen() {
   const { preferences, ready, busy, error, reload, update } = usePreferences();
+  const [analyticsId, setAnalyticsId] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    setAnalyticsId(undefined);
+    if (preferences.analytics) void getGameplayAnalyticsId().then(id => { if (active) setAnalyticsId(id); });
+    return () => { active = false; };
+  }, [preferences.analytics]);
   const reduced = useReducedMotion();
   const [confirm, setConfirm] = useState(false), [resetting, setResetting] = useState(false), [resetError, setResetError] = useState("");
   const reset = async () => {
@@ -45,6 +53,10 @@ export default function SettingsScreen() {
       <Row title="Help & support" detail="Get help or report an issue." icon="help-buoy-outline" onPress={() => router.push("/support")} />
       <Row title="Privacy policy" detail="Your game, your device." icon="shield-checkmark-outline" onPress={() => router.push("/privacy")} />
     </View>
+    <View style={s.group}>
+      <View style={s.row}><Ionicons name="bar-chart-outline" size={22} color={palette.gold} /><View style={s.rowText}><Text style={s.rowTitle}>Help improve Palace</Text><Text style={s.caption}>Share basic gameplay data to improve game balance and usability. Uses a random app identifier; no names, email addresses or screen recordings.</Text></View><Switch accessibilityLabel="Share gameplay analytics" value={preferences.analytics} disabled={!ready || busy} onValueChange={value => void update({ analytics: value, analyticsChoice: true })} trackColor={{ false: "#40574D", true: "#B79743" }} thumbColor="#FFF6E5" /></View>
+    </View>
+    {!!analyticsId && <Text selectable style={s.caption}>Analytics ID for data requests: {analyticsId}</Text>}
     <View style={s.section}><Text style={s.eyebrow}>LOCAL PROGRESS</Text><Text style={s.caption}>Tour progress is saved on this device. Cloud sync and cross-device restore are not available. Quick Play starts a fresh deal when reopened.</Text><View style={s.group}><Row title="Reset game progress" detail="Erase mastery, trophies, statistics and saved Tour progress." icon="trash-outline" destructive onPress={() => { setResetError(""); setConfirm(true); }} /></View></View>
     <View style={{ alignItems: "center", gap: 5, paddingVertical: 12 }}><Text style={s.rowTitle}>Kori Games</Text><Text style={s.caption}>Palace · Version {version}{build ? ` (${build})` : ""}</Text><Text style={s.caption}>Made for the next great hand.</Text></View>
     <Modal visible={confirm} transparent animationType={reduced ? "none" : "fade"} onRequestClose={() => { if (!resetting) setConfirm(false); }}>

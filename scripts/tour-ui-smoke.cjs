@@ -285,7 +285,7 @@ const server = http.createServer((req, res) => {
     assert.equal(resetState.stats, null);
     assert.equal(resetState.achievements, null);
     assert.equal(resetState.tutorial, null);
-    assert.deepEqual(resetState.preferences, { version: 1, haptics: false, reduceMotion: true });
+    assert.deepEqual(resetState.preferences, { version: 1, haptics: false, reduceMotion: true, analytics: false, analyticsChoice: false });
     assert.equal(resetState.unrelated, "keep");
     await page.waitForFunction(() => JSON.parse(localStorage.getItem("palace_mastery_v1"))?.stats.gamesPlayed === 0);
     const clearedMastery = await page.evaluate(() => JSON.parse(localStorage.getItem("palace_mastery_v1")));

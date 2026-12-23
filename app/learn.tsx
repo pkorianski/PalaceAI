@@ -1,4 +1,6 @@
-import React, { useState } from "react";
+import { trackGameplay } from "@/lib/analytics";
+import { careerId } from "@/lib/tour/storage";
+import React, { useEffect, useState } from "react";
 import { View, Text } from "react-native";
 import { Page, s } from "@/components/settings/Page";
 import { Action, palette } from "@/components/tour/ui";
@@ -12,6 +14,8 @@ const STEPS: { title: string; body: string; cards: [Rank, Suit][] }[] = [
   { title: "Last card. Best feeling.", body: "When the deck and your hand are empty, play your face-up palace. Then flip face-down cards one at a time. If a flip can’t be played, pick up the pile. Get rid of every card to win.", cards: [["A", "hearts"], ["K", "spades"], ["Q", "diamonds"]] },
 ];
 export default function LearnScreen() {
+  const [visitId] = useState(careerId);
+  useEffect(() => { trackGameplay({ name: "guide_started", guide: "learn_palace" }, visitId); }, [visitId]);
   const [step, setStep] = useState(0), item = STEPS[step];
   return <Page title="Learn Palace">
     <View style={s.hero}><Text style={s.eyebrow}>A SEAT AT THE TABLE · {step + 1} / {STEPS.length}</Text><Text accessibilityRole="header" style={s.title}>{item.title}</Text></View>
@@ -20,7 +24,12 @@ export default function LearnScreen() {
     </View>
     <Text style={s.body}>{item.body}</Text><Text style={s.caption}>Example cards · No game or progress is changed by this guide.</Text>
     <View style={{ flexDirection: "row", gap: 6 }}>{STEPS.map((_, i) => <View key={i} style={{ height: 4, flex: 1, borderRadius: 2, backgroundColor: i <= step ? palette.gold : "#29483C" }} />)}</View>
-    <Action label={step === STEPS.length - 1 ? "Back to settings" : "Next"} onPress={() => step === STEPS.length - 1 ? (router.canGoBack() ? router.back() : router.replace("/settings")) : setStep(step + 1)} />
+    <Action label={step === STEPS.length - 1 ? "Back to settings" : "Next"} onPress={() => {
+      if (step === STEPS.length - 1) {
+        trackGameplay({ name: "guide_completed", guide: "learn_palace" }, visitId);
+        router.canGoBack() ? router.back() : router.replace("/settings");
+      } else setStep(step + 1);
+    }} />
     {step > 0 && <Action label="Previous" secondary onPress={() => setStep(step - 1)} />}
   </Page>;
 }
